@@ -13,6 +13,10 @@
     <script>
         /* 主题先行，避免首屏闪色；同时给开场动画上锁，防止透出页面 */
         (function () {
+            /* 'auto' = 直接自动播放（声音尽力而为，多数首次访问会被浏览器静音）
+               'gate' = 先显示「轻触进入」，点击后播动画并保证有音效 */
+            window.INTRO_SOUND_MODE = window.INTRO_SOUND_MODE || 'auto';
+
             try {
                 var t = localStorage.getItem('mrjlb_theme');
                 if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
@@ -20,22 +24,35 @@
             try {
                 if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                     document.documentElement.classList.add('intro-lock');
+                    if (window.INTRO_SOUND_MODE === 'gate') {
+                        document.documentElement.classList.add('gate');
+                    }
 
-                    /* 每次进入都重新掷骰子：五个字从五个不同方向汇到中间 */
+                    /* 每次进入重新掷骰子：五个字从随机方位、按随机顺序、在不同时间落到中间 */
                     var w = window.innerWidth || 390;
                     var h = window.innerHeight || 844;
                     var dist = Math.min(w, h) * (0.5 + Math.random() * 0.26);
                     var base = Math.random() * Math.PI * 2;
+                    var order = [0, 1, 2, 3, 4];
+                    for (var s = order.length - 1; s > 0; s--) {
+                        var r2 = Math.floor(Math.random() * (s + 1));
+                        var tmp = order[s];
+                        order[s] = order[r2];
+                        order[r2] = tmp;
+                    }
                     var rules = '';
-                    for (var i = 0; i < 5; i++) {
+                    for (var k = 0; k < 5; k++) {
+                        var i = order[k];
                         var a = base + (Math.PI * 2 / 5) * i + (Math.random() - 0.5) * 0.55;
                         var d = dist * (0.78 + Math.random() * 0.42);
                         var x = Math.round(Math.cos(a) * d);
                         var y = Math.round(Math.sin(a) * d * 0.72);
                         var rot = Math.round(Math.random() * 30 - 15);
-                        var delay = Math.round(i * 55 + Math.random() * 40);
+                        /* k = 第几个到达，逐个错开约 150ms */
+                        var delay = Math.round(90 + k * 150 + Math.random() * 45);
+                        var dur = Math.round(560 + Math.random() * 140);
                         rules += '.intro-char:nth-child(' + (i + 1) + '){--sx:' + x + 'px;--sy:' + y +
-                            'px;--sr:' + rot + 'deg;--sd:' + delay + 'ms}';
+                            'px;--sr:' + rot + 'deg;--sd:' + delay + 'ms;--dur:' + dur + 'ms}';
                     }
                     var styleEl = document.createElement('style');
                     styleEl.textContent = rules;
@@ -342,7 +359,81 @@
             border-radius: 50%;
             background: radial-gradient(circle, rgba(247, 227, 168, 0) 50%, rgba(247, 227, 168, .75) 61%, rgba(247, 227, 168, 0) 72%);
             opacity: 0;
-            animation: introRing .95s cubic-bezier(.2, .7, .2, 1) 1s forwards;
+            animation: introRing .95s cubic-bezier(.2, .7, .2, 1) 1.45s forwards;
+        }
+
+        /* 轻触进入（等一次手势，浏览器才允许出声） */
+        .intro-gate {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 16%;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            color: var(--muted);
+            font-size: 12px;
+            letter-spacing: .32em;
+            text-indent: .32em;
+        }
+
+        /* 轻触页的 Logo 亮相 */
+        .intro-brand {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            opacity: 0;
+            transition: opacity .4s ease;
+            pointer-events: none;
+        }
+
+        .intro-brand img {
+            width: 34vw;
+            max-width: 150px;
+            border-radius: 50%;
+            border: 1px solid var(--line-strong);
+            box-shadow: 0 0 46px rgba(217, 180, 103, .28);
+            animation: breathe 4.6s ease-in-out infinite;
+        }
+
+        html.gate .intro-brand {
+            opacity: 1;
+        }
+
+        html.gate .intro-gate {
+            display: flex;
+        }
+
+        html.gate .intro-char,
+        html.gate .intro-word,
+        html.gate .intro-glow,
+        html.gate .intro-ring {
+            animation-play-state: paused;
+        }
+
+        .gate-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--gold-2);
+            box-shadow: 0 0 14px rgba(247, 227, 168, .9);
+            animation: gatePulse 1.8s ease-in-out infinite;
+        }
+
+        @keyframes gatePulse {
+
+            0%,
+            100% {
+                opacity: .4;
+                transform: scale(.85);
+            }
+
+            50% {
+                opacity: 1;
+                transform: scale(1.2);
+            }
         }
 
         .intro-word {
@@ -355,7 +446,7 @@
             font-weight: 800;
             letter-spacing: .02em;
             filter: drop-shadow(0 0 30px rgba(247, 227, 168, .28));
-            animation: introZoom 2s cubic-bezier(.3, .7, .2, 1) forwards;
+            animation: introZoom 2.4s cubic-bezier(.3, .7, .2, 1) forwards;
             white-space: nowrap;
         }
 
@@ -367,7 +458,7 @@
             background-clip: text;
             color: transparent;
             will-change: transform, opacity;
-            animation: introIn .82s cubic-bezier(.22, .68, .3, 1) var(--sd, 0ms) forwards;
+            animation: introIn var(--dur, .82s) cubic-bezier(.22, .68, .3, 1) var(--sd, 0ms) forwards;
         }
 
         @keyframes introIn {
@@ -391,25 +482,25 @@
                 transform: scale(.9);
             }
 
-            30% {
+            28% {
                 transform: scale(.93);
             }
 
-            50% {
-                transform: scale(1.07);
+            56% {
+                transform: scale(1.055);
             }
 
-            58% {
+            64% {
                 transform: scale(1);
             }
 
-            74% {
+            78% {
                 transform: scale(1);
                 opacity: 1;
             }
 
             90% {
-                transform: scale(2.1);
+                transform: scale(2.05);
                 opacity: 1;
             }
 
@@ -427,14 +518,14 @@
                 transform: scale(.75);
             }
 
-            52% {
+            60% {
                 opacity: 1;
                 transform: scale(1.05);
             }
 
             100% {
                 opacity: 0;
-                transform: scale(1.6);
+                transform: scale(1.65);
             }
         }
 
@@ -1138,6 +1229,7 @@
     <!-- ===== 开场动画：五字汇聚 ===== -->
     <div class="intro" id="intro" aria-hidden="true">
         <span class="intro-glow"></span>
+        <div class="intro-brand"><img src="icons/wucai.jpg" alt=""></div>
         <span class="intro-ring"></span>
         <div class="intro-word">
             <span class="intro-char">名</span>
@@ -1145,6 +1237,10 @@
             <span class="intro-char">俱</span>
             <span class="intro-char">乐</span>
             <span class="intro-char">部</span>
+        </div>
+        <div class="intro-gate">
+            <span class="gate-dot"></span>
+            <span>轻触进入</span>
         </div>
     </div>
     <!-- ===== 图标 ===== -->
@@ -1158,11 +1254,12 @@
             <path d="M12.4 8.1c.2-1.6 1.2-2.7 2.6-3.2" />
         </symbol>
         <symbol id="i-android" viewBox="0 0 24 24">
-            <path d="M6.6 10.6h10.8v6.1a2 2 0 0 1-2 2H8.6a2 2 0 0 1-2-2z" />
-            <path d="M6.6 10.6a5.4 5.4 0 0 1 10.8 0" />
-            <path d="M8.2 5.6 9.8 8M15.8 5.6 14.2 8" />
-            <circle cx="9.7" cy="8.5" r=".55" fill="currentColor" stroke="none" />
-            <circle cx="14.3" cy="8.5" r=".55" fill="currentColor" stroke="none" />
+            <path d="M7.2 10.4h9.6v6.4a2 2 0 0 1-2 2H9.2a2 2 0 0 1-2-2z" />
+            <path d="M7.2 10.4a4.8 4.8 0 0 1 9.6 0" />
+            <path d="M8.4 5.2 10 7.9M15.6 5.2 14 7.9" />
+            <path d="M7.2 12.2 4.9 13.9M16.8 12.2 19.1 13.9" />
+            <circle cx="9.9" cy="8.6" r=".55" fill="currentColor" stroke="none" />
+            <circle cx="14.1" cy="8.6" r=".55" fill="currentColor" stroke="none" />
         </symbol>
         <symbol id="i-download" viewBox="0 0 24 24">
             <path d="M12 3.8v10.4m0 0 3.6-3.6M12 14.2 8.4 10.6" />
@@ -1263,12 +1360,12 @@
         </div>
 
         <div class="nav-container">
-            <a href="https://www.mjweb207.xyz" class="entry reveal" style="--d:.04s">
+            <a href="tzmjxz.html" class="entry reveal" style="--d:.04s">
                 <div class="entry-top">
-                    <span class="entry-icon"><svg class="icon"><use href="#i-globe" /></svg></span>
+                    <span class="entry-icon"><svg class="icon"><use href="#i-android" /></svg></span>
                     <span class="entry-idx">01</span>
                 </div>
-                <span class="entry-title">网页登录</span>
+                <span class="entry-title">安卓下载</span>
                 <svg class="icon entry-arrow"><use href="#i-chevron" /></svg>
             </a>
 
@@ -1281,12 +1378,12 @@
                 <svg class="icon entry-arrow"><use href="#i-chevron" /></svg>
             </a>
 
-            <a href="tzmjxz.html" class="entry reveal" style="--d:.16s">
+            <a href="https://www.mjweb207.xyz" class="entry reveal" style="--d:.16s">
                 <div class="entry-top">
-                    <span class="entry-icon"><svg class="icon"><use href="#i-android" /></svg></span>
+                    <span class="entry-icon"><svg class="icon"><use href="#i-globe" /></svg></span>
                     <span class="entry-idx">03</span>
                 </div>
-                <span class="entry-title">安卓下载</span>
+                <span class="entry-title">网页登录</span>
                 <svg class="icon entry-arrow"><use href="#i-chevron" /></svg>
             </a>
 
@@ -1307,9 +1404,7 @@
     </div>
 
     <!-- 右下漂浮按钮 -->
-    <a class="fab" href="https://www.baidu.com" target="_blank" rel="noopener noreferrer" aria-label="百度" title="百度">
-        <svg class="icon"><use href="#i-external" /></svg>
-    </a>
+
 
     <div class="toast" id="toast" role="status"></div>
 
@@ -1379,9 +1474,127 @@
                 });
             });
 
+            /* ---------- 开场音效：WebAudio 现场合成，不加载任何音频文件 ---------- */
+            var SFX = (function () {
+                var AC = window.AudioContext || window.webkitAudioContext;
+                var ctx = null, master = null, noiseBuf = null;
+                var unlocked = false, broken = false;
+
+                function ensure() {
+                    if (broken || !AC) return null;
+                    if (!ctx) {
+                        try {
+                            ctx = new AC();
+                            master = ctx.createGain();
+                            master.gain.value = .9;
+                            master.connect(ctx.destination);
+                        } catch (e) { broken = true; return null; }
+                    }
+                    return ctx;
+                }
+
+                /* 只能在用户手势里调用 */
+                function unlock() {
+                    var c = ensure();
+                    if (!c) return false;
+                    unlocked = true;
+                    if (c.state !== 'running') {
+                        try { c.resume(); } catch (e) { }
+                    }
+                    return c.state === 'running';
+                }
+
+                /* 只有在已解锁（或本身就 running）时才出声 */
+                function ready() {
+                    var c = ensure();
+                    if (!c) return null;
+                    if (c.state !== 'running') {
+                        if (!unlocked) return null;
+                        try { c.resume(); } catch (e) { }
+                        if (c.state !== 'running') return null;
+                    }
+                    return c;
+                }
+
+                function noise(dur) {
+                    var len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+                    if (!noiseBuf || noiseBuf.length < len) {
+                        noiseBuf = ctx.createBuffer(1, Math.max(len, ctx.sampleRate), ctx.sampleRate);
+                        var d = noiseBuf.getChannelData(0);
+                        for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+                    }
+                    return noiseBuf;
+                }
+
+                function tone(c, t, freq, dur, type, gain, glide) {
+                    var o = c.createOscillator(), g = c.createGain();
+                    o.type = type || 'sine';
+                    o.frequency.setValueAtTime(freq, t);
+                    if (glide) o.frequency.exponentialRampToValueAtTime(glide, t + dur * .8);
+                    g.gain.setValueAtTime(.0001, t);
+                    g.gain.exponentialRampToValueAtTime(gain, t + .014);
+                    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+                    o.connect(g);
+                    g.connect(master);
+                    o.start(t);
+                    o.stop(t + dur + .05);
+                }
+
+                function whoosh(c, t, dur, from, to, gain) {
+                    var s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+                    s.buffer = noise(dur);
+                    s.loop = true;
+                    bp.type = 'bandpass';
+                    bp.Q.value = 1;
+                    bp.frequency.setValueAtTime(from, t);
+                    bp.frequency.exponentialRampToValueAtTime(to, t + dur * .8);
+                    g.gain.setValueAtTime(.0001, t);
+                    g.gain.exponentialRampToValueAtTime(gain, t + dur * .5);
+                    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+                    s.connect(bp);
+                    bp.connect(g);
+                    g.connect(master);
+                    s.start(t);
+                    s.stop(t + dur + .05);
+                }
+
+                /* 五字合拢：一记金属泛音 + 低音落点 + 短促擦声 */
+                function merge() {
+                    var c = ready(); if (!c) return false;
+                    var t = c.currentTime + .02;
+                    tone(c, t, 1386, .9, 'sine', .115);
+                    tone(c, t + .008, 2079, .7, 'sine', .055);
+                    tone(c, t, 693, 1.05, 'triangle', .055);
+                    tone(c, t, 196, .5, 'sine', .15, 92);
+                    whoosh(c, t, .18, 3000, 5200, .09);
+                    return true;
+                }
+
+                /* 冲屏进场：上升呼啸 + 落地闷响 + 尾铃 */
+                function enter() {
+                    var c = ready(); if (!c) return false;
+                    var t = c.currentTime + .02;
+                    whoosh(c, t, .62, 420, 3200, .085);
+                    tone(c, t + .4, 78, .5, 'sine', .2, 46);
+                    tone(c, t + .44, 1046, .8, 'sine', .065);
+                    tone(c, t + .48, 1568, .7, 'sine', .04);
+                    return true;
+                }
+
+                return {
+                    merge: merge,
+                    enter: enter,
+                    unlock: unlock,
+                    state: function () { return ctx ? ctx.state : 'none'; }
+                };
+            })();
+
             /* ---------- 开场动画 ---------- */
             var intro = $('#intro');
             var introPlayed = false;
+            var introStarted = false;
+            var introSoundOn = true;
+            var soundMode = window.INTRO_SOUND_MODE || 'auto';
 
             function startReveal() {
                 var revealEls = $$('.reveal');
@@ -1402,24 +1615,50 @@
             function finishIntro() {
                 if (introPlayed) return;
                 introPlayed = true;
+                clearTimeout(mergeTimer);
+                if (introSoundOn) { try { SFX.enter(); } catch (e) { } }
                 intro.classList.add('done');
                 document.documentElement.classList.add('entered');
                 document.documentElement.classList.remove('intro-lock');
                 startReveal();
             }
 
+            var mergeTimer = null;
+
+            /* 真正开始播：先放行 CSS 动画，再按时间点挂音效 */
+            function startIntro() {
+                if (introStarted) return;
+                introStarted = true;
+                document.documentElement.classList.remove('gate');
+                mergeTimer = setTimeout(function () { try { SFX.merge(); } catch (e) { } }, 1460);
+                setTimeout(finishIntro, 2400);
+                setTimeout(finishIntro, 5200);
+                /* 延迟挂跳过监听，避免「点进来」这一下把动画直接跳掉 */
+                setTimeout(function () {
+                    intro.addEventListener('click', finishIntro);
+                    intro.addEventListener('touchstart', finishIntro, { passive: true });
+                }, 500);
+            }
+
             var noMotion = false;
             try { noMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
 
             if (noMotion) {
+                introSoundOn = false;
                 intro.style.display = 'none';
+                document.documentElement.classList.remove('gate');
                 finishIntro();
+            } else if (soundMode === 'gate') {
+                var begin = function () {
+                    SFX.unlock();
+                    startIntro();
+                };
+                intro.addEventListener('pointerdown', begin, { once: true });
+                intro.addEventListener('touchstart', begin, { once: true, passive: true });
+                /* 6 秒没人点也自动开始，别把页面卡死 */
+                setTimeout(function () { if (!introStarted) startIntro(); }, 6000);
             } else {
-                intro.addEventListener('click', finishIntro);
-                intro.addEventListener('touchstart', finishIntro, { passive: true });
-                setTimeout(finishIntro, 1960);
-                /* 兜底：任何异常都别让开场盖住页面 */
-                setTimeout(finishIntro, 4500);
+                startIntro();
             }
 
             /* ---------- 电脑端继续浏览 ---------- */
